@@ -1,0 +1,31 @@
+# Environment files and credentials
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+venv/
+.venv/
+ENV/
+
+# Local databases and uploaded reports
+*.db
+*.sqlite
+*.sqlite3
+backend/uploads/
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+build/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

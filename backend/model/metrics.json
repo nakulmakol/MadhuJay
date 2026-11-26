@@ -1,0 +1,16 @@
+{
+  "n_patients_total": 12,
+  "n_patients_train": 8,
+  "n_patients_test": 4,
+  "test_patients": [
+    "adolescent_001",
+    "adult_007",
+    "adult_008",
+    "adult_009"
+  ],
+  "forecast_mae_mgdl": 10.5,
+  "risk_class_accuracy": 0.9399,
+  "risk_class_macro_f1": 0.3584,
+  "horizon_minutes": 30,
+  "n_lags_used": 5
+}
