@@ -1254,7 +1254,8 @@
             </div>
           </div>
 
-          <button class="btn btn-primary shield-btn" id="triggerBtn">Test critical-low alert</button>
+          <button class="btn btn-primary shield-btn" id="triggerBtn" type="button">Test critical-low alert</button>
+          <button class="toolbar-btn shield-btn" id="manualShieldTestBtn" type="button">Manual testing</button>
         </div>
 
         <div class="card" style="padding:30px;">
@@ -1983,6 +1984,7 @@ gcShowEmptyState();
   const stopButton = document.getElementById('stopShieldRun');
   const resetButton = document.getElementById('resetShieldRun');
   const testButton = document.getElementById('triggerBtn');
+  const manualTestButton = document.getElementById('manualShieldTestBtn');
   const contactResults = document.querySelector('#pipeline .call-results');
   const runLabels = {
     processing: 'Running',
@@ -2027,6 +2029,7 @@ gcShowEmptyState();
   function updatePipelineControls(){
     const running = displayedRun?.status === 'processing';
     testButton.disabled = starting || running || stopping || resetting;
+    manualTestButton.disabled = testButton.disabled;
     testButton.textContent = starting || running ? 'Running pipeline…' : 'Test critical-low alert';
     stopButton.disabled = !running || stopping;
     resetButton.disabled = starting || running || stopping || resetting;
@@ -2253,18 +2256,21 @@ gcShowEmptyState();
     }catch(e){ msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Could not reach the backend.'; }
   });
 
-  testButton.addEventListener('click', async ()=>{
+  async function startShieldTest(simulate){
     const S = window.MADHUJAY_SESSION;
     if(!document.getElementById('shieldMaster').checked){ alert('Turn on Emergency Shield before running the test.'); return; }
     if(!BACKEND_ONLINE || !S){ alert('Log in with the backend running to test Emergency Shield.'); return; }
-    if(!confirm('This test checks your current CGM reading. Falling glucose below 54 mg/dL can trigger real calls to every saved emergency contact. Continue?')) return;
+    const message = simulate
+      ? 'Manual testing simulates a drop from 52 to 48 mg/dL and can place a real test call to every saved emergency contact. Continue?'
+      : 'This test checks your current CGM reading. Falling glucose below 54 mg/dL can trigger real calls to every saved emergency contact. Continue?';
+    if(!confirm(message)) return;
     setShieldPatient(S.patient_id);
     starting = true;
     renderPipeline([], 'Starting…');
     try{
       const r = await fetch(`${window.MADHUJAY_API_BASE}/api/profile/${S.patient_id}/shield/simulate`, {
         method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},
-        body: JSON.stringify({})
+        body: JSON.stringify(simulate ? {previous_bg: 52, current_bg: 48} : {})
       });
       const d = await r.json();
       if(!r.ok) throw new Error(d.detail || 'Could not start the test.');
@@ -2277,7 +2283,10 @@ gcShowEmptyState();
       updatePipelineControls();
       loadEvents();
     }
-  });
+  }
+
+  testButton.addEventListener('click', ()=>startShieldTest(false));
+  manualTestButton.addEventListener('click', ()=>startShieldTest(true));
 
   stopButton.addEventListener('click', async ()=>{
     const S = window.MADHUJAY_SESSION;

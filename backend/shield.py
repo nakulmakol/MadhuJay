@@ -177,5 +177,6 @@ def simulate_emergency(patient_id: str, body: SimulateRequest, tasks: Background
     if result.get("event_id"):
         tasks.add_task(
             pipeline.dispatch, patient_id, result["event_id"], current_bg, live, result["steps"],
+            simulated_reading=body.current_bg is not None,
         )
     return result

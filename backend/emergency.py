@@ -107,10 +107,10 @@ class EmergencyPipeline:
         return result
 
     def dispatch(self, patient_id: str, event_id: int, current_bg: float,
-                 live: bool, initial_steps: list[dict]) -> str:
+                 live: bool, initial_steps: list[dict], simulated_reading: bool = False) -> str:
         steps = list(initial_steps)
         try:
-            return self._dispatch(patient_id, event_id, current_bg, live, steps)
+            return self._dispatch(patient_id, event_id, current_bg, live, steps, simulated_reading)
         except Exception:
             logger.exception("Emergency Shield dispatch failed: event=%s", event_id)
             if db.update_emergency_event(event_id, "contact_call_failed", steps):
@@ -118,7 +118,7 @@ class EmergencyPipeline:
             return "stopped"
 
     def _dispatch(self, patient_id: str, event_id: int, current_bg: float,
-                  live: bool, steps: list[dict]) -> str:
+                  live: bool, steps: list[dict], simulated_reading: bool) -> str:
         profile = db.get_profile(patient_id) or {}
         if not profile.get("shield_enabled"):
             db.update_emergency_event(event_id, "resolved_shield_disabled", steps)
@@ -170,8 +170,12 @@ class EmergencyPipeline:
                     message = (
                         f"Emergency alert for {name}, age {age_text}. "
                         f"The latest blood glucose reading is {current_bg:g} milligrams per deciliter. "
-                        f"The exact saved address is {address}. Please check on them now."
+                        f"The exact saved address is {address}."
                     )
+                    if simulated_reading:
+                        message = f"This is a MadhuJay Emergency Shield test with a simulated reading. {message}"
+                    else:
+                        message += " Please check on them now."
                     db.save_emergency_voice_alert(event_id, call_id, message)
                     query = urlencode({"call_id": call_id})
                     answer_url = f"{settings['VOBIZ_PUBLIC_URL'].rstrip('/')}{ANSWER_PATH}?{query}"
