@@ -2256,12 +2256,12 @@ gcShowEmptyState();
     }catch(e){ msg.style.display='block'; msg.style.color='var(--red)'; msg.textContent='Could not reach the backend.'; }
   });
 
-  async function startShieldTest(simulate){
+  async function startShieldTest(testCall){
     const S = window.MADHUJAY_SESSION;
     if(!document.getElementById('shieldMaster').checked){ alert('Turn on Emergency Shield before running the test.'); return; }
     if(!BACKEND_ONLINE || !S){ alert('Log in with the backend running to test Emergency Shield.'); return; }
-    const message = simulate
-      ? 'Manual testing simulates a drop from 52 to 48 mg/dL and can place a real test call to every saved emergency contact. Continue?'
+    const message = testCall
+      ? 'Manual testing can place a real test call to every saved emergency contact and read your current CGM glucose aloud. Continue?'
       : 'This test checks your current CGM reading. Falling glucose below 54 mg/dL can trigger real calls to every saved emergency contact. Continue?';
     if(!confirm(message)) return;
     setShieldPatient(S.patient_id);
@@ -2270,7 +2270,7 @@ gcShowEmptyState();
     try{
       const r = await fetch(`${window.MADHUJAY_API_BASE}/api/profile/${S.patient_id}/shield/simulate`, {
         method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+S.token},
-        body: JSON.stringify(simulate ? {previous_bg: 52, current_bg: 48} : {})
+        body: JSON.stringify(testCall ? {test_call: true} : {})
       });
       const d = await r.json();
       if(!r.ok) throw new Error(d.detail || 'Could not start the test.');
@@ -2387,9 +2387,10 @@ gcShowEmptyState();
         const row = document.createElement('div');
         row.className = 'med-item';
         row.style.marginBottom = '8px';
+        const source = event.triggered_by === "manual_test" ? "Manual test" : event.triggered_by;
         const mode = event.live ? 'Live' : 'Dry run';
         const status = runLabels[event.status] || 'Previous escalation';
-        row.textContent = `${event.mgdl} mg/dL · ${mode} · ${event.triggered_by} · ${status} · ${new Date(event.triggered_at).toLocaleString()}`;
+        row.textContent = `${event.mgdl} mg/dL · ${mode} · ${source} · ${status} · ${new Date(event.triggered_at).toLocaleString()}`;
         box.appendChild(row);
       }
     }catch(e){

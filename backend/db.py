@@ -888,6 +888,7 @@ def resolve_active_emergency_events(patient_id: str, status: str) -> int:
 def can_trigger_new_emergency(patient_id: str, cooldown_minutes: int = 30) -> bool:
     cutoff = _utcnow() - timedelta(minutes=cooldown_minutes)
     return emergency_events.find_one(
-        {"patient_id": patient_id, "live": True, "triggered_at": {"$gte": cutoff}},
+        {"patient_id": patient_id, "live": True, "triggered_at": {"$gte": cutoff},
+         "triggered_by": {"$ne": "manual_test"}},
         {"_id": 1},
     ) is None

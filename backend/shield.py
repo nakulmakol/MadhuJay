@@ -139,11 +139,14 @@ def stop_emergency(patient_id: str, event_id: int, authorization: str | None = H
 
 
 class SimulateRequest(BaseModel):
+    test_call: bool = False
     previous_bg: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     current_bg: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 
 
 def _manual_readings(patient_id: str, body: SimulateRequest) -> tuple[float, float | None]:
+    if body.test_call and (body.current_bg is not None or body.previous_bg is not None):
+        raise HTTPException(422, "A manual test call requires a current CGM reading.")
     if body.current_bg is not None:
         if body.previous_bg is None:
             raise HTTPException(422, "Supply both previous and current glucose for a simulation.")
@@ -173,10 +176,11 @@ def simulate_emergency(patient_id: str, body: SimulateRequest, tasks: Background
     pipeline = EmergencyPipeline()
     live = vobiz_credentials_configured()
     current_bg, previous_bg = _manual_readings(patient_id, body)
-    result = pipeline.start(patient_id, current_bg, previous_bg, live, "manual")
+    triggered_by = "manual_test" if body.test_call else "manual"
+    result = pipeline.start(patient_id, current_bg, previous_bg, live, triggered_by, test_call=body.test_call)
     if result.get("event_id"):
         tasks.add_task(
             pipeline.dispatch, patient_id, result["event_id"], current_bg, live, result["steps"],
-            simulated_reading=body.current_bg is not None,
+            simulated_reading=body.current_bg is not None, test_call=body.test_call,
         )
     return result

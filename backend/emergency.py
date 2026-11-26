@@ -74,12 +74,15 @@ class EmergencyPipeline:
         return {"evaluated": True, "triggered": bool(result.get("event_id")), **result}
 
     def start(self, patient_id: str, current_bg: float, previous_bg: float | None,
-              live: bool, triggered_by: str, reading_at: str | None = None) -> dict:
+              live: bool, triggered_by: str, reading_at: str | None = None,
+              test_call: bool = False) -> dict:
         reading_at = reading_at or datetime.now(timezone.utc).isoformat()
         previous = f"{previous_bg:g} mg/dL" if previous_bg is not None else "unavailable"
         readings = f"Current reading: {current_bg:g} mg/dL. Previous reading: {previous}."
         logger.info("Emergency Shield CGM data stream: patient=%s %s", patient_id, readings)
-        if current_bg >= CRITICAL_THRESHOLD_MGDL:
+        if test_call:
+            status, detail = "processing", "Manual test call requested with the current CGM reading."
+        elif current_bg >= CRITICAL_THRESHOLD_MGDL:
             status = "low_alert" if current_bg < LOW_THRESHOLD_MGDL else "normal"
             detail = "Current glucose must be below 54 mg/dL to place calls."
         elif previous_bg is None:
@@ -107,10 +110,11 @@ class EmergencyPipeline:
         return result
 
     def dispatch(self, patient_id: str, event_id: int, current_bg: float,
-                 live: bool, initial_steps: list[dict], simulated_reading: bool = False) -> str:
+                 live: bool, initial_steps: list[dict], simulated_reading: bool = False,
+                 test_call: bool = False) -> str:
         steps = list(initial_steps)
         try:
-            return self._dispatch(patient_id, event_id, current_bg, live, steps, simulated_reading)
+            return self._dispatch(patient_id, event_id, current_bg, live, steps, simulated_reading, test_call)
         except Exception:
             logger.exception("Emergency Shield dispatch failed: event=%s", event_id)
             if db.update_emergency_event(event_id, "contact_call_failed", steps):
@@ -118,7 +122,7 @@ class EmergencyPipeline:
             return "stopped"
 
     def _dispatch(self, patient_id: str, event_id: int, current_bg: float,
-                  live: bool, steps: list[dict], simulated_reading: bool) -> str:
+                  live: bool, steps: list[dict], simulated_reading: bool, test_call: bool) -> str:
         profile = db.get_profile(patient_id) or {}
         if not profile.get("shield_enabled"):
             db.update_emergency_event(event_id, "resolved_shield_disabled", steps)
@@ -167,14 +171,18 @@ class EmergencyPipeline:
                     config_error = "VOBIZ_PUBLIC_URL must be a public HTTP or HTTPS base URL."
                 else:
                     call_id = str(uuid4())
+                    if simulated_reading:
+                        introduction = "This is a MadhuJay Emergency Shield test with a simulated reading for"
+                    elif test_call:
+                        introduction = "This is a MadhuJay Emergency Shield test call for"
+                    else:
+                        introduction = "Emergency alert for"
                     message = (
-                        f"Emergency alert for {name}, age {age_text}. "
+                        f"{introduction} {name}, age {age_text}. "
                         f"The latest blood glucose reading is {current_bg:g} milligrams per deciliter. "
                         f"The exact saved address is {address}."
                     )
-                    if simulated_reading:
-                        message = f"This is a MadhuJay Emergency Shield test with a simulated reading. {message}"
-                    else:
+                    if not (simulated_reading or test_call):
                         message += " Please check on them now."
                     db.save_emergency_voice_alert(event_id, call_id, message)
                     query = urlencode({"call_id": call_id})
